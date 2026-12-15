@@ -402,15 +402,14 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px}
       }
       if (dayRow < 0) { issue('warn', 'Riga dei giorni non trovata, foglio ignorato', sheetName); return; }
 
-      // Anno: dalla riga date se presente, altrimenti dal nome file, altrimenti anno corrente
+      // Anno: dal nome del foglio ("January 27" nel file 2026 è gennaio 2027), poi dal nome file, poi dalla riga date.
+      // La riga date viene per ultima: nei file 2027 il foglio December ha ancora le date di dicembre 2026.
       const dateRowCandidate = rows[dayRow + 1] || [];
       const firstDate = dateRowCandidate.find(v => v instanceof Date);
-      // Se la riga date è dello stesso mese, l'anno viene da lì: così "January 27" nel file 2026 è gennaio 2027.
       const yearMatch = fileName.match(/20\d\d/);
       const fd = firstDate ? new Date(firstDate.getTime() + 432e5) : null;
       const sheetYear = sheetName.match(/(?:^|\s)(?:20)?(\d{2})\s*$/);   // "January 27" / "January 2027"
-      const year = fd && fd.getMonth() + 1 === month ? fd.getFullYear()
-                 : sheetYear ? 2000 + Number(sheetYear[1])
+      const year = sheetYear ? 2000 + Number(sheetYear[1])
                  : yearMatch ? Number(yearMatch[0]) : (fd ? fd.getFullYear() : new Date().getFullYear());
 
       const mKey = `${year}-${pad(month)}`;
