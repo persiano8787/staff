@@ -628,12 +628,13 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px}
   function mergeResults(before, added){
     const kept = before.filter(o => !added.some(n => fileKey(n) === fileKey(o)));
     const merged = [...kept, ...added];
-    // Due file per lo stesso reparto fanno comparire i turni doppi: va detto.
-    const byDept = {};
-    merged.forEach(r => { (byDept[r.dept] = byDept[r.dept] || []).push(r.fileName); });
+    // Due file dello stesso reparto con date in comune fanno comparire i turni doppi: va detto.
+    // A cavallo d'anno i file sono due (2026 e 2027) ma le date no: nessun avviso.
+    const days = new Map(merged.map(r => [r, new Set(r.records.map(x => x.date))]));
+    const overlap = (a, b) => [...days.get(a)].some(d => days.get(b).has(d));
     merged.forEach(r => {
       r.issues = (r.issues || []).filter(i => i.dup !== true);
-      const names = byDept[r.dept] || [];
+      const names = merged.filter(o => o.dept === r.dept && (o === r || overlap(o, r))).map(o => o.fileName);
       if (names.length > 1) r.issues.push({ level:'warn', dup:true, dept:r.dept,
         msg:'Due file caricati per lo stesso reparto: i turni possono comparire doppi', where:names.join(', ') });
     });
@@ -682,16 +683,16 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px}
   }
 
   function hydrate(res, meta){
-    results = res.sort((a,b)=>a.dept.localeCompare(b.dept));
+    results = res.sort((a,b)=>a.dept.localeCompare(b.dept) || a.fileName.localeCompare(b.fileName));
     records = results.flatMap(r => r.records);
-    depts = results.filter(r=>r.records.length).map(r=>r.dept);
+    depts = [...new Set(results.filter(r=>r.records.length).map(r=>r.dept))];   // un reparto puo' avere due file (anno vecchio e nuovo)
     short = buildShort([...new Set(records.map(r=>r.name))]);
     loadedAt = new Date(meta.loadedAt);
     const today = fmtD(new Date()) === fmtD(loadedAt);
     $('fileInfo').textContent = `${meta.fileCount} file · ${today ? 'oggi' : loadedAt.getDate()+'/'+(loadedAt.getMonth()+1)} ${pad(loadedAt.getHours())}:${pad(loadedAt.getMinutes())}`;
     $('drop').classList.add('hidden'); ['tabs','reload'].forEach(id=>$(id).classList.remove('hidden'));
     $('names').innerHTML = [...new Set(records.map(r=>r.name))].sort().map(n=>`<option value="${esc(n)}">${esc(sn(n))}</option>`).join('');
-    $('fDept').innerHTML = '<option value="">Tutti i reparti</option>' + results.map(r=>`<option value="${esc(r.dept)}">${esc(dl(r.dept))}</option>`).join('');
+    $('fDept').innerHTML = '<option value="">Tutti i reparti</option>' + [...new Set(results.map(r=>r.dept))].map(d=>`<option value="${esc(d)}">${esc(dl(d))}</option>`).join('');
     st.day = opDay(new Date());
     applyPreset(st.preset, true); applyRange(st.range, true);
     renderInfo(); show(st.view); checkStale();
@@ -959,7 +960,7 @@ table.g{border-collapse:separate;border-spacing:0;font-size:13px}
     const fmtM = t => { if (!t) return '—'; const d = new Date(t); return `${d.getDate()}/${d.getMonth()+1} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
     $('fileTable').innerHTML = '<tr><th>Reparto</th><th>Mesi</th><th>Turni</th><th>Modificato</th><th>Avvisi</th><th></th></tr>' +
       results.map(r => { const e = cnt(r,'error'), w = cnt(r,'warn');
-        return `<tr><td><span class="dot" style="${dc(r.dept)};display:inline-block;margin-right:6px;width:9px;height:9px;border-radius:50%;background:var(--dc)"></span>${esc(dl(r.dept))}</td><td>${r.records.length||r.stats.sheets.length?r.stats.sheets.length:'escluso'}</td><td>${r.stats.shifts}</td><td>${fmtM(r.modified)}</td><td>${e?`<span class="pill p-error">${e}</span> `:''}${w?`<span class="pill p-warn">${w}</span>`:''}${!e&&!w?'—':''}</td><td><button class="x" data-rmfile="${esc(r.fileName||'')}" title="Togli ${esc(r.fileName||r.dept)}" aria-label="Togli ${esc(r.fileName||r.dept)}">×</button></td></tr>`; }).join('');
+        return `<tr><td><span class="dot" style="${dc(r.dept)};display:inline-block;margin-right:6px;width:9px;height:9px;border-radius:50%;background:var(--dc)"></span>${esc(dl(r.dept))} ${(r.fileName.match(/20\d\d/)||[''])[0]}</td><td>${r.records.length||r.stats.sheets.length?r.stats.sheets.length:'escluso'}</td><td>${r.stats.shifts}</td><td>${fmtM(r.modified)}</td><td>${e?`<span class="pill p-error">${e}</span> `:''}${w?`<span class="pill p-warn">${w}</span>`:''}${!e&&!w?'—':''}</td><td><button class="x" data-rmfile="${esc(r.fileName||'')}" title="Togli ${esc(r.fileName||r.dept)}" aria-label="Togli ${esc(r.fileName||r.dept)}">×</button></td></tr>`; }).join('');
     renderIssues();
   }
 
